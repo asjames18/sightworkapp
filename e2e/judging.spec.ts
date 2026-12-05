@@ -45,6 +45,9 @@ test("/status answers 200 with the config rows and no secrets, and makes no API 
   await expect(page.getByRole("heading", { level: 1, name: "Status" })).toBeVisible();
   await expect(page.getByTestId("status-summary")).toBeVisible();
   await expect(page.getByText("Plan engine: Muse Spark Open")).toBeVisible();
+  // Paid plans and own-key mode are on in the e2e server: the tester code no longer opens a run.
+  await expect(page.getByText("On: each run needs a paid access code or your own Meta API key")).toBeVisible();
+  await expect(page.getByText(/tester code/i)).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Always on" })).toBeVisible();
   await expectNoSideScroll(page);
   await expectNoAxeViolations(page, "/status");

@@ -1,4 +1,4 @@
-/** /status facts: presence only, never a value; real runs off without a tester code. No network. */
+/** /status facts: presence only, never a value; who can start a real run follows billing and own-key mode. No network. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { siteStatus } from "@/lib/status";
@@ -33,4 +33,31 @@ test("PLAN_PROVIDER=meta checks the Meta key for the plan engine", () => {
   const engine = s.rows.find((r) => r.name.startsWith("Plan engine"))!;
   assert.equal(engine.name, "Plan engine: Muse Spark");
   assert.equal(engine.level, "ok");
+});
+
+const realRuns = (env: Record<string, string>) => siteStatus(env).rows.find((r) => r.name === "Real runs")!;
+
+test("paid plans on: real runs need a paid access code, not the tester code", () => {
+  const row = realRuns({ SIGHTWORK_BILLING: "on", SIGHTWORK_TEST_CODE: SECRET });
+  assert.equal(row.level, "ok");
+  assert.equal(row.detail, "On: each run needs a paid access code");
+  assert.doesNotMatch(row.detail, /tester/);
+});
+
+test("paid plans and own-key mode on: either a paid access code or your own Meta API key", () => {
+  const s = siteStatus({ SIGHTWORK_BILLING: "on", NEXT_PUBLIC_SIGHTWORK_BYOK: "on", SIGHTWORK_TEST_CODE: SECRET });
+  assert.equal(s.rows.find((r) => r.name === "Real runs")!.detail, "On: each run needs a paid access code or your own Meta API key");
+  assert.match(s.safeguards[0], /paid access code/);
+});
+
+test("paid plans off: the tester gate still describes real runs", () => {
+  assert.equal(realRuns({ SIGHTWORK_TEST_CODE: SECRET }).detail, "On for testers: each run needs a tester code");
+  assert.equal(realRuns({ SIGHTWORK_BILLING: "off", SIGHTWORK_TEST_CODE: SECRET }).detail, "On for testers: each run needs a tester code");
+  assert.match(siteStatus({ SIGHTWORK_TEST_CODE: SECRET }).safeguards[0], /^Tester-code gate/);
+});
+
+test("own-key mode only, no tester code and no paid plans: on, with server runs off", () => {
+  const row = realRuns({ NEXT_PUBLIC_SIGHTWORK_BYOK: "on" });
+  assert.equal(row.level, "ok");
+  assert.match(row.detail, /own Meta API key only/);
 });
