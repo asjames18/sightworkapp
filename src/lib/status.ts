@@ -2,6 +2,8 @@
  * Status page facts, read from the server environment. Presence only: no key, code or URL value ever leaves
  * this function. No network and no model calls, so /status costs nothing and can be checked any time.
  */
+import { billingEnabled } from "./billing/accessCode";
+import { byokFlagOn } from "./csp";
 import { EXAMPLES } from "./examples";
 import { planEngine } from "./metaCredits";
 
@@ -34,16 +36,14 @@ export function siteStatus(env: Env): SiteStatus {
   const metaKey = has(env, "MODEL_API_KEY", "META_API_KEY");
   const basetenKey = has(env, "BASETEN_API_KEY");
   const gate = has(env, "SIGHTWORK_TEST_CODE");
+  const paid = billingEnabled(env.SIGHTWORK_BILLING);
+  const ownKey = byokFlagOn(env.NEXT_PUBLIC_SIGHTWORK_BYOK);
   const planReady = provider === "baseten" ? basetenKey : metaKey;
   const real = EXAMPLES.filter((e) => e.kind === "real").length;
 
   const rows: StatusRow[] = [
     { name: "Site and example plans", level: "ok", detail: `${EXAMPLES.length} example plans built in (${real} real run), no keys needed` },
-    {
-      name: "Real runs",
-      level: gate ? "ok" : "off",
-      detail: gate ? "On for testers: each run needs a tester code" : "Switched off on this server (no tester code set), so nothing can spend credits",
-    },
+    realRunsRow(paid, ownKey, gate),
     {
       name: `Plan engine: ${engine.model}`,
       level: planReady ? "ok" : "warn",
@@ -62,7 +62,9 @@ export function siteStatus(env: Env): SiteStatus {
     planEngine: `${engine.model} (${engine.host})`,
     rows,
     safeguards: [
-      "Tester-code gate on every API request, compared in constant time, fail closed",
+      paid
+        ? "Every plan run on this server needs a paid access code, checked for its signature and its Stripe status before any call; other API requests need the tester code, compared in constant time, fail closed"
+        : "Tester-code gate on every API request, compared in constant time, fail closed",
       "Plan model retries brief gateway errors (502, 503, 504) up to 3 times with backoff; a failed call spends nothing",
       "Meta model_not_found blips get a short backoff and retry",
       "Outlines, counts and the after picture are optional: if one fails, the plan still finishes and says what was skipped",
@@ -72,4 +74,20 @@ export function siteStatus(env: Env): SiteStatus {
       "One log line per allowed real run for the spend tally",
     ],
   };
+}
+
+/**
+ * Who can start a real run. With paid plans on (SIGHTWORK_BILLING=on) the tester code no longer opens one
+ * (src/proxy.ts): a run needs a paid access code, or the visitor's own Meta API key when own-key mode is on.
+ */
+function realRunsRow(paid: boolean, ownKey: boolean, gate: boolean): StatusRow {
+  if (paid)
+    return {
+      name: "Real runs",
+      level: "ok",
+      detail: ownKey ? "On: each run needs a paid access code or your own Meta API key" : "On: each run needs a paid access code",
+    };
+  if (gate) return { name: "Real runs", level: "ok", detail: ownKey ? "On for testers (tester code) and with your own Meta API key" : "On for testers: each run needs a tester code" };
+  if (ownKey) return { name: "Real runs", level: "ok", detail: "On with your own Meta API key only; runs on this server are switched off" };
+  return { name: "Real runs", level: "off", detail: "Switched off on this server (no tester code set), so nothing can spend credits" };
 }
