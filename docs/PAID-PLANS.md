@@ -16,6 +16,7 @@ Copy the lines from `.env.example` into your host's environment (never into the 
 | `STRIPE_WEBHOOK_SECRET` | Signing secret (`whsec_...`) of the webhook endpoint. |
 | `SIGHTWORK_PRICE_*` | One Stripe price id per plan, from the same Stripe mode as the key. |
 | `BREVO_API_KEY` (or `RESEND_API_KEY`), `SIGHTWORK_MAIL_FROM` | Optional. Needed only for "find my purchase" emails; without them that form answers 503. Brevo is used when its key is set. `SIGHTWORK_MAIL_FROM` looks like `SightWork <no-reply@example.com>` on a domain verified with the mail service. |
+| `SIGHTWORK_STATE_URL`, `SIGHTWORK_STATE_TOKEN` | Recommended on Vercel. A Redis-compatible REST store (for example Upstash Redis from the Vercel Marketplace). It holds paid-route rate-limit counters and the plan-pack credit ledger. Without it, rate limits stay per server instance and pack counts use best-effort Stripe metadata. |
 
 ## Test in Stripe test mode
 
@@ -32,4 +33,14 @@ Only after all of that passes, repeat with live keys and live price ids in produ
 
 ## What is stored
 
-Nothing about buyers is stored by SightWork. Stripe is the record. An access code is a signed token that names a Stripe customer or subscription, and it is checked against Stripe when used.
+Stripe is the purchase record. An access code is a signed token that names a Stripe customer or subscription, and it is checked against Stripe when used.
+
+When the shared state store is configured, it holds:
+
+- per-IP rate-limit counters for the paid routes, which expire after their window;
+- for each plan-pack customer, a used-plan count, active credit holds keyed by random run id, and short-lived run states used to make confirm and release safe to retry;
+- no names, emails, videos, plans, cookies or visitor ids.
+
+The first pack check seeds a customer's ledger from Stripe's existing used count. After that the ledger count is authoritative. A hold lasts at most 15 minutes if a server crashes. The run state expires after 24 hours.
+
+If the configured store cannot be reached, paid routes pause with a temporary error instead of running without the limit or credit check. With no store configured, the earlier per-instance limiter and Stripe metadata path remain in place.

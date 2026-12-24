@@ -53,7 +53,9 @@
  * logs its use (sightwork_sub_use, no Stripe write), and billing off records nothing.
  */
 
+import { randomUUID } from "node:crypto";
 import { checkEntitlement, type Entitlement } from "../../../lib/billing/entitlement";
+import { confirmPackCredit, releasePackCredit, reservePackCredit } from "../../../lib/billing/creditLedger";
 import { recordPackUse } from "../../../lib/billing/packUse";
 import { createBasetenClient, createReasonBasetenCaller } from "../../../lib/meta/baseten";
 import {
@@ -85,6 +87,7 @@ import {
 } from "../../../lib/pipeline/rateLimit";
 import { createUsageTracker } from "../../../lib/pipeline/usage";
 import { PlanStepError, REASON_MAX_FRAMES, runPlan } from "../../../lib/pipeline/runPlan";
+import { checkPaidRateLimit } from "../../../lib/pipeline/sharedRateLimit";
 import { uploadCheck } from "../../../lib/stepChecks";
 import type { PlanJobStatus, PlanRequest, PlanStep } from "../../../lib/types";
 
@@ -318,7 +321,12 @@ export async function POST(req: Request): Promise<Response> {
 
   // Rate limit after validation, before any model wiring: only a
   // request that would spend money counts against the bucket.
-  const planLimit = planRateLimiter.check(clientIp(req));
+  const planLimit = await checkPaidRateLimit(
+    planRateLimiter,
+    `plan:${clientIp(req)}`,
+    RATE_LIMIT_REQUESTS,
+    RATE_LIMIT_WINDOW_MS,
+  );
   if (!planLimit.allowed) {
     // A refused request leaves a server-log trace, like the
     // entitlement denials (2026-11-13): without it a burst of 429s is
@@ -328,8 +336,15 @@ export async function POST(req: Request): Promise<Response> {
         event: "sightwork_rate_limited",
         route: "plan",
         retryAfterSec: planLimit.retryAfterSec,
+        ...(planLimit.unavailable ? { storeUnavailable: true } : {}),
       }),
     );
+    if (planLimit.unavailable) {
+      return new Response(
+        JSON.stringify({ error: "We can't check requests right now. Try again shortly." }),
+        { status: 503, headers: { "Content-Type": "application/json", "Retry-After": String(planLimit.retryAfterSec) } },
+      );
+    }
     return new Response(
       JSON.stringify({ error: "Too many plan requests. Try again shortly." }),
       {
@@ -340,6 +355,29 @@ export async function POST(req: Request): Promise<Response> {
         },
       },
     );
+  }
+
+  // With the shared ledger configured, hold one pack credit before any model call. The hold is
+  // confirmed after a plan is produced or released on failure; retries reuse this random run id.
+  let packRunId: string | undefined;
+  if (entitlement?.allowed && entitlement.kind === "pack" && typeof entitlement.bought === "number") {
+    const runId = randomUUID();
+    const hold = await reservePackCredit(entitlement.stripeId, runId, entitlement.bought);
+    if (!hold.ok) {
+      console.log(JSON.stringify({ event: "sightwork_pack_hold_failed", reason: hold.reason, runId }));
+      if (hold.reason === "used-up") {
+        return new Response(JSON.stringify({ error: "That access code has no plans left.", reason: "used-up" }), {
+          status: 402,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ error: "We can't check your plan right now. Try again shortly." }), {
+        status: 503,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    packRunId = runId;
+    console.log(JSON.stringify({ event: "sightwork_pack_hold", customer: entitlement.stripeId, runId, used: hold.used }));
   }
 
   const encoder = new TextEncoder();
@@ -358,6 +396,7 @@ export async function POST(req: Request): Promise<Response> {
 
       let tracker: ReturnType<typeof createUsageTracker> | undefined;
       let wired = false;
+      let planProduced = false;
       try {
         // Every caller throws here when no key is configured, so a
         // keyless deploy fails fast on "uploading", before any step.
@@ -417,6 +456,7 @@ export async function POST(req: Request): Promise<Response> {
           signal: req.signal,
           startedAtMs: handlerStartedAtMs,
         });
+        planProduced = true;
         push({ state: "done", plan });
         // Pack tally (2026-11-13): a finished plan counts against its
         // pack. Best-effort: the plan is already built, so a
@@ -424,7 +464,16 @@ export async function POST(req: Request): Promise<Response> {
         // the run. A success is logged too, with the new count, so
         // pack usage is auditable from the server log without a
         // separate Stripe read.
-        if (entitlement?.allowed && entitlement.kind === "pack") {
+        if (packRunId && entitlement?.allowed && entitlement.kind === "pack") {
+          const r = await confirmPackCredit(entitlement.stripeId, packRunId);
+          console.log(
+            JSON.stringify(
+              r.ok
+                ? { event: "sightwork_pack_use", customer: entitlement.stripeId, used: r.used, runId: packRunId }
+                : { event: "sightwork_pack_use_failed", reason: r.reason, runId: packRunId },
+            ),
+          );
+        } else if (entitlement?.allowed && entitlement.kind === "pack") {
           const r = await recordPackUse(entitlement.stripeId);
           console.log(
             JSON.stringify(
@@ -473,6 +522,16 @@ export async function POST(req: Request): Promise<Response> {
               .join(", "),
         );
       } catch (err) {
+        if (packRunId && !planProduced && entitlement?.allowed && entitlement.kind === "pack") {
+          const r = await releasePackCredit(entitlement.stripeId, packRunId);
+          console.log(
+            JSON.stringify(
+              r.ok
+                ? { event: "sightwork_pack_release", customer: entitlement.stripeId, used: r.used, runId: packRunId }
+                : { event: "sightwork_pack_release_failed", reason: r.reason, runId: packRunId },
+            ),
+          );
+        }
         // A failed run still spent model calls: log the partial usage
         // so spike tracking has real data even when no plan comes back.
         if (tracker) {

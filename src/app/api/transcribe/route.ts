@@ -64,6 +64,7 @@ import {
   clientIp,
   createRateLimiter,
 } from "../../../lib/pipeline/rateLimit";
+import { checkPaidRateLimit } from "../../../lib/pipeline/sharedRateLimit";
 
 export const runtime = "nodejs";
 
@@ -249,7 +250,12 @@ export async function POST(req: Request): Promise<Response> {
   // route's failed-run line.
   // Rate limit after validation and after the free empty-audio return:
   // only a request that would spend money counts against the bucket.
-  const transcribeLimit = transcribeRateLimiter.check(clientIp(req));
+  const transcribeLimit = await checkPaidRateLimit(
+    transcribeRateLimiter,
+    `transcribe:${clientIp(req)}`,
+    RATE_LIMIT_REQUESTS,
+    RATE_LIMIT_WINDOW_MS,
+  );
   if (!transcribeLimit.allowed) {
     // Same server-log trace as the plan route's 429: a refused
     // request is otherwise invisible except in the client.
@@ -258,8 +264,18 @@ export async function POST(req: Request): Promise<Response> {
         event: "sightwork_rate_limited",
         route: "transcribe",
         retryAfterSec: transcribeLimit.retryAfterSec,
+        ...(transcribeLimit.unavailable ? { storeUnavailable: true } : {}),
       }),
     );
+    if (transcribeLimit.unavailable) {
+      return new Response(
+        JSON.stringify({ error: "We can't check requests right now. Try again shortly." }),
+        {
+          status: 503,
+          headers: { ...JSON_HEADERS, "Retry-After": String(transcribeLimit.retryAfterSec) },
+        },
+      );
+    }
     return new Response(
       JSON.stringify({ error: "Too many transcribe requests. Try again shortly." }),
       {

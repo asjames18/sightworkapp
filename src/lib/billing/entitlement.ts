@@ -7,7 +7,9 @@
 // result so the caller can record the finished plan.
 import { accessSecret, billingEnabled, verifyAccessCode } from "./accessCode";
 import { STRIPE_API } from "./checkout";
+import { ledgerEnabled, packBalance } from "./creditLedger";
 import { plansBought, plansUsed } from "./packUse";
+import type { StateFetch } from "../ops/stateStore";
 
 type GetLike = (url: string, init: { method: string; headers: Record<string, string> }) => Promise<{
   ok: boolean;
@@ -16,7 +18,7 @@ type GetLike = (url: string, init: { method: string; headers: Record<string, str
 }>;
 
 export type Entitlement =
-  | { allowed: true; kind: "pack" | "sub"; stripeId: string }
+  | { allowed: true; kind: "pack" | "sub"; stripeId: string; bought?: number }
   | { allowed: false; reason: "off" | "invalid" | "inactive" | "used-up" | "unavailable" };
 
 export async function checkEntitlement(
@@ -57,7 +59,19 @@ export async function checkEntitlement(
       if (l.has_more !== true || typeof last !== "string") break;
       after = last;
     }
-    return used < bought ? { allowed: true, kind: "pack", stripeId: v.grant.stripeId } : { allowed: false, reason: "used-up" };
+    if (!ledgerEnabled(env)) {
+      return used < bought ? { allowed: true, kind: "pack", stripeId: v.grant.stripeId } : { allowed: false, reason: "used-up" };
+    }
+    // When the shared ledger is on, Stripe's count only seeds a new ledger entry. The atomic
+    // ledger balance decides whether a credit is free, including credits held by running plans.
+    const balance = await packBalance(v.grant.stripeId, used, {
+      env,
+      fetchImpl: ctx.fetchImpl as StateFetch | undefined,
+    });
+    if (!balance.ok) return { allowed: false, reason: "unavailable" };
+    return balance.used + balance.held < bought
+      ? { allowed: true, kind: "pack", stripeId: v.grant.stripeId, bought }
+      : { allowed: false, reason: "used-up" };
   } catch {
     return { allowed: false, reason: "unavailable" };
   }
