@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { byokEnabled } from "@/lib/client/byokKey";
+import { PageHeading, PageMain, SiteHeader } from "@/components/SiteHeader";
 
 export const metadata: Metadata = {
   title: "How to bring your own Meta API key | SightWork",
@@ -56,25 +57,12 @@ export default function OwnKeyHelp() {
   if (!byokEnabled()) notFound();
   return (
     <>
-      <header className="border-b border-ink/10 pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex min-h-14 w-full max-w-3xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Link
-            href="/"
-            className="-mx-2 flex min-h-11 items-center rounded-lg px-2 text-xl font-extrabold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            Sight<span className="text-accent">Work</span>
-          </Link>
-          <Link href="/settings" className="btn-secondary text-sm">
-            Go to Settings
-          </Link>
-        </div>
-      </header>
-      <main id="main-content" tabIndex={-1} className="outline-none mx-auto w-full max-w-3xl px-4 pb-16 pt-10 sm:px-6">
-        <h1 className="text-3xl font-extrabold tracking-tight">How to bring your own Meta API key</h1>
-        <p className="mt-3 text-base text-ink/80">
+      <SiteHeader action={{ href: "/settings", label: "Go to Settings" }} width="reading" />
+      <PageMain width="reading">
+        <PageHeading title="How to bring your own Meta API key">
           Bring your own Meta API key to run plans in SightWork. This guide takes about 10 minutes. You don&apos;t need to
           know how to code.
-        </p>
+        </PageHeading>
 
         <div className="mt-6 rounded-2xl bg-accent/10 p-4 text-base sm:p-6" data-testid="own-key-billing">
           <p className="font-semibold">Bring your own Meta API key</p>
@@ -246,7 +234,7 @@ export default function OwnKeyHelp() {
             Back to the app
           </Link>
         </div>
-      </main>
+      </PageMain>
     </>
   );
 }

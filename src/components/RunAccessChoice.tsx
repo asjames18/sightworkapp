@@ -59,37 +59,58 @@ export function RunAccessChoice({
       role="region"
       aria-labelledby={`${id}-h`}
       data-testid={where === "start" ? "start-gate" : "run-choice"}
-      className={`${where === "start" ? "mt-6 p-4 sm:p-5" : "mt-3 p-3"} rounded-xl bg-amber-50 text-amber-950`}
+      className={
+        where === "start"
+          ? "surface-card mt-6 overflow-hidden"
+          : "mt-3 rounded-xl bg-amber-50 p-3 text-amber-950"
+      }
     >
-      <h2 id={`${id}-h`} ref={heading} tabIndex={-1} className={`${where === "start" ? "text-xl" : "text-base"} font-extrabold outline-none`}>
-        {where === "start" ? "Before you film: pick how to make your plan" : "How do you want to make this plan?"}
-      </h2>
-      <p className="mt-0.5 text-sm">
-        {where === "start"
-          ? "Plans from your own video need your own key or a paid plan. Example plans below stay free to open."
-          : "Your video is kept here. Nothing is sent until you pick one."}
-      </p>
+      {where === "start" ? (
+        <div className="border-b border-ink/10 bg-ink px-4 py-4 text-white sm:px-5">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/70">Your first step</p>
+          <h2 id={`${id}-h`} className="mt-1 text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+            Choose how to make your plan
+          </h2>
+          <p className="mt-1 max-w-lg text-sm leading-relaxed text-white/75">
+            Every plan from your own video uses a paid access code or your own Meta key. The example plans below stay free to open.
+          </p>
+        </div>
+      ) : (
+        <>
+          <h2 id={`${id}-h`} ref={heading} tabIndex={-1} className="text-base font-extrabold outline-none">
+            How do you want to make this plan?
+          </h2>
+          <p className="mt-0.5 text-sm">Your video is kept here. Nothing is sent until you pick one.</p>
+        </>
+      )}
 
-      {own && (
-        <form
-          className="mt-3 rounded-lg bg-white p-3"
-          data-testid="run-choice-own-key"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const c = checkKey(draft);
-            if (!c.ok) return setError(c.reason);
-            if (!saveKey(c.key)) return setError("This browser wouldn't keep the key. Private browsing or strict settings can block it.");
-            setDraft("");
-            setError("");
-            onKeySaved();
-          }}
-        >
-          <p className="font-semibold">{own.label}</p>
-          <p className="mt-0.5 text-sm text-ink/75">{own.detail}</p>
-          <label htmlFor={`${id}-key`} className="mt-2 block text-sm font-semibold">
-            Your Meta API key
-          </label>
-          <div className="mt-1 flex gap-2">
+      <div className={where === "start" ? "grid gap-4 p-4 sm:p-5 md:grid-cols-2" : "mt-3 grid gap-3"}>
+        {own && (
+          <form
+            className="flex flex-col rounded-2xl border border-ink/10 bg-paper/60 p-4"
+            data-testid="run-choice-own-key"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const c = checkKey(draft);
+              if (!c.ok) return setError(c.reason);
+              if (!saveKey(c.key)) return setError("This browser wouldn't keep the key. Private browsing or strict settings can block it.");
+              setDraft("");
+              setError("");
+              onKeySaved();
+            }}
+          >
+            <div className="flex items-start gap-3">
+              <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-dark text-sm font-bold text-white">
+                1
+              </span>
+              <div>
+                <p className="text-lg font-bold leading-tight">{own.label}</p>
+                <p className="mt-1 text-sm leading-relaxed text-ink/75">{own.detail}</p>
+              </div>
+            </div>
+            <label htmlFor={`${id}-key`} className="mt-4 block text-sm font-semibold">
+              Your Meta API key
+            </label>
             <input
               id={`${id}-key`}
               type="password"
@@ -102,48 +123,57 @@ export function RunAccessChoice({
                 setDraft(e.target.value);
                 setError("");
               }}
-              className="min-h-11 min-w-0 flex-1 rounded-lg border border-ink/20 bg-white px-3 text-base"
+              className="field-base mt-1 w-full"
             />
-            <button type="submit" className="btn-primary shrink-0 text-sm">
+            <button type="submit" className="btn-primary mt-2 w-full text-sm">
               {where === "start" ? "Save key" : "Save key and make my plan"}
             </button>
-          </div>
-          {error && (
-            <p id={`${id}-key-error`} role="alert" className="mt-1 text-sm text-red-800">
-              {error}
+            {error && (
+              <p id={`${id}-key-error`} role="alert" className="mt-2 text-sm text-red-800">
+                {error}
+              </p>
+            )}
+            <p className="mt-3 text-xs leading-relaxed text-ink/70">
+              <Link href={OWN_KEY_GUIDE_HREF} target="_blank" rel="noopener" className={link}>
+                How to get a key
+              </Link>{" "}
+              · Change or forget it any time in{" "}
+              <Link href={SETTINGS_HREF} target="_blank" rel="noopener" className={link}>
+                Settings
+              </Link>
+              .
             </p>
-          )}
-          <p className="mt-1 text-xs text-ink/70">
-            <Link href={OWN_KEY_GUIDE_HREF} target="_blank" rel="noopener" className={link}>
-              How to get a key
-            </Link>{" "}
-            · Change or forget it any time in{" "}
-            <Link href={SETTINGS_HREF} target="_blank" rel="noopener" className={link}>
-              Settings
+          </form>
+        )}
+
+        {buy && (
+          <div className="flex flex-col rounded-2xl border border-ink/10 bg-paper/60 p-4" data-testid="run-choice-buy">
+            <div className="flex items-start gap-3">
+              <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-dark text-sm font-bold text-white">
+                2
+              </span>
+              <div>
+                <p className="text-lg font-bold leading-tight">{buy.label}</p>
+                <p className="mt-1 text-sm leading-relaxed text-ink/75">{buy.detail}</p>
+              </div>
+            </div>
+            <Link href={buy.href} target="_blank" rel="noopener" className="btn-primary mt-4 w-full text-sm" data-testid="run-choice-pricing">
+              See plans and prices (opens a new tab)
             </Link>
-            .
-          </p>
-        </form>
-      )}
+            {storedCode && (
+              <button type="button" onClick={onStoredCode} className="btn-primary mt-3 w-full text-sm" data-testid="run-choice-stored-code">
+                {where === "start" ? "Use the code from your purchase" : "Make my plan with the code from your purchase"}
+              </button>
+            )}
+            <div className="mt-4 border-t border-ink/10 pt-3">
+              <p className="text-sm font-semibold">Already have an access code?</p>
+              {codeField}
+            </div>
+          </div>
+        )}
 
-      {buy && (
-        <div className="mt-3 rounded-lg bg-white p-3" data-testid="run-choice-buy">
-          <p className="font-semibold">{buy.label}</p>
-          <p className="mt-0.5 text-sm text-ink/75">{buy.detail}</p>
-          <Link href={buy.href} target="_blank" rel="noopener" className="btn-secondary mt-2 inline-flex text-sm" data-testid="run-choice-pricing">
-            See plans and prices (opens a new tab)
-          </Link>
-          {storedCode && (
-            <button type="button" onClick={onStoredCode} className="btn-primary mt-3 w-full text-sm" data-testid="run-choice-stored-code">
-              {where === "start" ? "Use the code from your purchase" : "Make my plan with the code from your purchase"}
-            </button>
-          )}
-          <p className="mt-3 text-sm font-semibold">Already have an access code?</p>
-          {codeField}
-        </div>
-      )}
-
-      {!buy && codeField}
+        {!buy && codeField}
+      </div>
     </div>
   );
 }

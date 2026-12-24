@@ -33,12 +33,16 @@ test("saving a key at the gate opens filming, and the example plan stays free be
   const gate = page.getByTestId("start-gate");
   await expect(gate).toBeVisible();
   await expect(page.locator("#examples-heading")).toBeVisible();
+  // The access choice is its own first task. Filming tips wait until a way to run is saved.
+  await expect(page.getByRole("region", { name: "How to film" })).toHaveCount(0);
   await gate.getByLabel("Your Meta API key").fill("short");
   await gate.getByRole("button", { name: "Save key" }).click();
   await expect(gate.getByRole("alert")).toContainText("too short");
   await gate.getByLabel("Your Meta API key").fill(KEY);
   await gate.getByRole("button", { name: "Save key" }).click();
   await expect(page.getByTestId("start-gate")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Film a walkthrough. Get a work plan." })).toBeFocused();
+  await expect(page.getByRole("region", { name: "How to film" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Record a walkthrough" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("sightwork:byok:meta:v1"))).toBe(KEY);
 });

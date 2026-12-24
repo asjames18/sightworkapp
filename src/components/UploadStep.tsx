@@ -72,6 +72,8 @@ export function UploadStep({
   const input = useRef<HTMLInputElement>(null);
   const captureInput = useRef<HTMLInputElement>(null);
   const [recording, setRecording] = useState(false);
+  const pageHeading = useRef<HTMLHeadingElement>(null);
+  const wasGated = useRef(false);
   const [recorded, setRecorded] = useState<RecordingInfo | null>(null);
   const [cameraNote, setCameraNote] = useState<string | null>(null);
   const [stoppedNote, setStoppedNote] = useState<string | null>(null);
@@ -108,6 +110,17 @@ export function UploadStep({
     setVideoRunner(kind);
     setNoWayToRun(needsRunChoice(kind, loadTestCode() || loadAccessCode()));
   }, []);
+  // Choosing a way to run removes the gate card that held focus. Move focus to the filming heading
+  // so keyboard and screen-reader users start the next task at its top.
+  useEffect(() => {
+    if (noWayToRun) {
+      wasGated.current = true;
+      return;
+    }
+    if (!wasGated.current) return;
+    wasGated.current = false;
+    pageHeading.current?.focus({ preventScroll: true });
+  }, [noWayToRun]);
   // The tester-code prompt on the video card: shown when a real run is asked for without a saved code.
   const [askCode, setAskCode] = useState(false);
   // City and state, required before a real run (the cost step prices for them), kept on this device.
@@ -268,7 +281,9 @@ export function UploadStep({
 
   return (
     <section>
-      <h1 className="text-3xl font-extrabold leading-tight sm:text-4xl">Film a walkthrough. Get a work plan.</h1>
+      <h1 ref={pageHeading} tabIndex={-1} className="text-3xl font-extrabold leading-tight sm:text-4xl">
+        Film a walkthrough. Get a work plan.
+      </h1>
       <p className="mt-3 text-ink/70">
         Walk the space and say what needs work. Pick its size below for how long to film. SightWork counts what&apos;s there, finds the problems
         (including the ones you didn&apos;t mention), and lays out the work in order.
@@ -377,9 +392,9 @@ export function UploadStep({
             </p>
           ) : null}
           {recent}
-          <SavedTakes onUse={(file) => pick(file)} onOpenPlan={onOpenPlan} roomSize={roomSize} />
+          {!noWayToRun && <SavedTakes onUse={(file) => pick(file)} onOpenPlan={onOpenPlan} roomSize={roomSize} />}
           {runner === "api" && !noWayToRun && <TesterCode />}
-          <FilmingTips aim={aimRangeSpoken(rules)} label={rules.label} />
+          {!noWayToRun && <FilmingTips aim={aimRangeSpoken(rules)} label={rules.label} />}
           <ExamplePicker onPick={onExample} />
         </>
       ) : (
