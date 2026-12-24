@@ -34,3 +34,23 @@ jobs:
         run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+
+  browser-smoke:
+    name: Browser smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser smoke tests
+        # These specs build and start their own mock-only server with every model key blanked.
+        # The full browser suite (121 spec files) is still available locally with `npm run e2e`.
+        run: npm run e2e -- e2e/flow.spec.ts e2e/pricing.spec.ts e2e/first-run-choice.spec.ts e2e/settings.spec.ts
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
