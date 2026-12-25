@@ -85,47 +85,63 @@ export function PricingPlans() {
     setBusy(null);
   }
 
-  const card =
-    "flex flex-col rounded-2xl border border-ink/15 bg-white p-5 shadow-sm";
+  const card = "surface-card flex flex-col p-5";
   return (
     <div className="mt-8">
-      <div className="max-w-md rounded-2xl border border-ink/15 bg-white p-5 shadow-sm">
-        <label htmlFor="checkout-email" className="block text-sm font-semibold">
-          Email (required)
-        </label>
-        <p id="checkout-email-hint" className="mt-1 text-sm text-ink/75">
-          We send your access code here, and can send it again if you lose it.
-          Enter it before you pay, whether by card or Apple Pay.
-        </p>
-        <input
-          id="checkout-email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          required
-          aria-required="true"
-          aria-invalid={showEmailError}
-          aria-describedby={
-            showEmailError
-              ? "checkout-email-hint checkout-email-error"
-              : "checkout-email-hint"
-          }
-          className="mt-2 block min-h-11 w-full rounded-xl border border-ink/30 bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          onBlur={() => setEmailTouched(true)}
-          data-testid="checkout-email"
-        />
-        <p
-          id="checkout-email-error"
-          className="mt-1 min-h-5 text-sm font-semibold text-red-700"
-          data-testid="checkout-email-error"
-        >
-          {showEmailError ? "Enter a valid email address, like name@example.com." : ""}
-        </p>
+      <div className="surface-card grid gap-4 p-5 md:grid-cols-[minmax(0,1fr)_minmax(260px,360px)] md:items-end md:gap-8">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-dark text-sm font-bold text-white">
+              1
+            </span>
+            <label htmlFor="checkout-email" className="block text-base font-bold">
+              Email (required)
+            </label>
+          </div>
+          <p id="checkout-email-hint" className="mt-2 text-sm leading-relaxed text-ink/75">
+            We send your access code here, and can send it again if you lose it.
+            Enter it before you pay, whether by card or Apple Pay.
+          </p>
+        </div>
+        <div>
+          <input
+            id="checkout-email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            required
+            aria-required="true"
+            aria-invalid={showEmailError}
+            aria-describedby={
+              showEmailError
+                ? "checkout-email-hint checkout-email-error"
+                : "checkout-email-hint"
+            }
+            className="field-base block w-full"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            onBlur={() => setEmailTouched(true)}
+            data-testid="checkout-email"
+          />
+          <p
+            id="checkout-email-error"
+            className="mt-1 min-h-5 text-sm font-semibold text-red-700"
+            data-testid="checkout-email-error"
+          >
+            {showEmailError ? "Enter a valid email address, like name@example.com." : ""}
+          </p>
+        </div>
       </div>
 
-      <h2 className="mt-8 text-xl font-extrabold">Pay as you go</h2>
+      <div className="mt-8 flex items-center gap-2.5">
+        <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-dark text-sm font-bold text-white">
+          2
+        </span>
+        <h2 className="text-xl font-extrabold">Pay as you go</h2>
+      </div>
+      <p className="mt-1 text-sm text-ink/70" aria-live="polite">
+        {emailOk ? "Email ready. Choose the plan that fits." : "Enter your email above to unlock checkout."}
+      </p>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         {PACKS.map((p) => (
           <section

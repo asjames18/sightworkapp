@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { billingEnabled, MAX_ACCESS_CODE_LENGTH } from "./lib/billing/accessCode";
+import { RUN_ID_HEADER, validRunId } from "./lib/ops/runId";
 
 /**
  * Tester-code gate for real runs. Every /api/** request (today: POST /api/plan, which spends Meta and
@@ -56,7 +57,15 @@ export function proxy(request: NextRequest) {
   if (BILLING_ROUTE.test(request.nextUrl.pathname)) return NextResponse.next();
   if (USAGE_ROUTE.test(request.nextUrl.pathname)) return NextResponse.next();
   if (paidRun(request)) {
-    console.log(JSON.stringify({ event: "sightwork_paid_run", path: request.nextUrl.pathname, at: new Date().toISOString() }));
+    const runId = request.headers.get(RUN_ID_HEADER);
+    console.log(
+      JSON.stringify({
+        event: "sightwork_paid_run",
+        path: request.nextUrl.pathname,
+        at: new Date().toISOString(),
+        ...(validRunId(runId) ? { runId } : {}),
+      }),
+    );
     return NextResponse.next();
   }
   if (paidPathWithoutCode(request)) {

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PageHeading, PageMain, SiteHeader } from "@/components/SiteHeader";
 
 export const metadata: Metadata = {
   title: "Example image credits | SightWork",
@@ -44,25 +45,12 @@ const link = "underline underline-offset-2 hover:text-ink focus-visible:outline-
 export default function Credits() {
   return (
     <>
-      <header className="border-b border-ink/10 pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex min-h-14 w-full max-w-3xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Link
-            href="/"
-            className="-mx-2 flex min-h-11 items-center rounded-lg px-2 text-xl font-extrabold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            Sight<span className="text-accent">Work</span>
-          </Link>
-          <Link href="/start" className="btn-secondary text-sm">
-            Back to the app
-          </Link>
-        </div>
-      </header>
-      <main id="main-content" tabIndex={-1} className="outline-none mx-auto w-full max-w-3xl px-4 pb-16 pt-10 sm:px-6">
-        <h1 className="text-3xl font-extrabold tracking-tight">Example image credits</h1>
-        <p className="mt-3 text-base text-ink/75">
+      <SiteHeader action={{ href: "/start", label: "Back to the app" }} width="reading" />
+      <PageMain width="reading">
+        <PageHeading title="Example image credits">
           The sample plans are written by hand on free-to-use photos, to show what a plan looks like. They are not SightWork runs. The one real run
           uses frames from our own walkthrough video.
-        </p>
+        </PageHeading>
 
         <section aria-labelledby="real-heading" className="mt-10">
           <h2 id="real-heading" className="text-xl font-extrabold">Real run: church sanctuary stage</h2>
@@ -120,7 +108,7 @@ export default function Credits() {
           </a>
           .
         </p>
-      </main>
+      </PageMain>
     </>
   );
 }

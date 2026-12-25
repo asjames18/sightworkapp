@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BrandLink } from "@/components/SiteHeader";
 
 export const metadata: Metadata = {
   title: "Page not found | SightWork",
@@ -11,12 +12,7 @@ export default function NotFound() {
     <>
       <header className="border-b border-ink/10 pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex min-h-14 w-full max-w-5xl items-center px-4 sm:px-6">
-          <Link
-            href="/"
-            className="-mx-2 flex min-h-11 items-center rounded-lg px-2 text-xl font-extrabold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            Sight<span className="text-accent">Work</span>
-          </Link>
+          <BrandLink />
         </div>
       </header>
       <main id="main-content" tabIndex={-1} className="outline-none mx-auto w-full max-w-xl px-4 pb-16 pt-12 sm:px-6 md:pt-16">

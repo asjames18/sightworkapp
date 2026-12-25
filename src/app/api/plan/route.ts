@@ -88,6 +88,8 @@ import {
 import { createUsageTracker } from "../../../lib/pipeline/usage";
 import { PlanStepError, REASON_MAX_FRAMES, runPlan } from "../../../lib/pipeline/runPlan";
 import { checkPaidRateLimit } from "../../../lib/pipeline/sharedRateLimit";
+import { RUN_ID_HEADER, validRunId } from "../../../lib/ops/runId";
+import { notifyOperator } from "../../../lib/ops/alerts";
 import { uploadCheck } from "../../../lib/stepChecks";
 import type { PlanJobStatus, PlanRequest, PlanStep } from "../../../lib/types";
 
@@ -201,6 +203,8 @@ export async function POST(req: Request): Promise<Response> {
   // be reached, so the caller retries instead of reading the 402 as
   // a dead code.
   const accessCode = req.headers.get("x-sightwork-access-code");
+  const headerRunId = req.headers.get(RUN_ID_HEADER);
+  const runId = validRunId(headerRunId) ? headerRunId : undefined;
   // Hoisted out of the block below so the done line can record the
   // finished plan against its pack (2026-11-13).
   let entitlement: Entitlement | undefined;
@@ -213,7 +217,7 @@ export async function POST(req: Request): Promise<Response> {
       // how often paid runs are refused. Same JSON-event shape as the
       // pack-use log below.
       console.log(
-        JSON.stringify({ event: "sightwork_entitlement_denied", reason: entitlement.reason }),
+        JSON.stringify({ event: "sightwork_entitlement_denied", reason: entitlement.reason, ...(runId ? { runId } : {}) }),
       );
       return new Response(
         JSON.stringify({
@@ -336,10 +340,12 @@ export async function POST(req: Request): Promise<Response> {
         event: "sightwork_rate_limited",
         route: "plan",
         retryAfterSec: planLimit.retryAfterSec,
+        ...(runId ? { runId } : {}),
         ...(planLimit.unavailable ? { storeUnavailable: true } : {}),
       }),
     );
     if (planLimit.unavailable) {
+      await notifyOperator({ event: "rate_store_unavailable", route: "plan", runId, reason: "unavailable" });
       return new Response(
         JSON.stringify({ error: "We can't check requests right now. Try again shortly." }),
         { status: 503, headers: { "Content-Type": "application/json", "Retry-After": String(planLimit.retryAfterSec) } },
@@ -361,24 +367,26 @@ export async function POST(req: Request): Promise<Response> {
   // confirmed after a plan is produced or released on failure; retries reuse this random run id.
   let packRunId: string | undefined;
   if (entitlement?.allowed && entitlement.kind === "pack" && typeof entitlement.bought === "number") {
-    const runId = randomUUID();
-    const hold = await reservePackCredit(entitlement.stripeId, runId, entitlement.bought);
+    const holdRunId = runId ?? randomUUID();
+    const hold = await reservePackCredit(entitlement.stripeId, holdRunId, entitlement.bought);
     if (!hold.ok) {
-      console.log(JSON.stringify({ event: "sightwork_pack_hold_failed", reason: hold.reason, runId }));
+      console.log(JSON.stringify({ event: "sightwork_pack_hold_failed", reason: hold.reason, runId: holdRunId }));
       if (hold.reason === "used-up") {
         return new Response(JSON.stringify({ error: "That access code has no plans left.", reason: "used-up" }), {
           status: 402,
           headers: { "Content-Type": "application/json" },
         });
       }
+      await notifyOperator({ event: "pack_credit_error", route: "plan", runId: holdRunId, action: "hold", reason: hold.reason });
       return new Response(JSON.stringify({ error: "We can't check your plan right now. Try again shortly." }), {
         status: 503,
         headers: { "Content-Type": "application/json" },
       });
     }
-    packRunId = runId;
-    console.log(JSON.stringify({ event: "sightwork_pack_hold", customer: entitlement.stripeId, runId, used: hold.used }));
+    packRunId = holdRunId;
+    console.log(JSON.stringify({ event: "sightwork_pack_hold", customer: entitlement.stripeId, runId: holdRunId, used: hold.used }));
   }
+  const traceRunId = packRunId ?? runId;
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
@@ -473,6 +481,9 @@ export async function POST(req: Request): Promise<Response> {
                 : { event: "sightwork_pack_use_failed", reason: r.reason, runId: packRunId },
             ),
           );
+          if (!r.ok) {
+            await notifyOperator({ event: "pack_credit_error", route: "plan", runId: packRunId, action: "confirm", reason: r.reason });
+          }
         } else if (entitlement?.allowed && entitlement.kind === "pack") {
           const r = await recordPackUse(entitlement.stripeId);
           console.log(
@@ -489,7 +500,7 @@ export async function POST(req: Request): Promise<Response> {
           // from the server log without a separate Stripe read —
           // the same gap the pack tally log closed. No Stripe write.
           console.log(
-            JSON.stringify({ event: "sightwork_sub_use", customer: entitlement.stripeId }),
+            JSON.stringify({ event: "sightwork_sub_use", customer: entitlement.stripeId, ...(runId ? { runId } : {}) }),
           );
         }
         // A finished run leaves a countable server-log trace
@@ -504,6 +515,7 @@ export async function POST(req: Request): Promise<Response> {
             event: "sightwork_run_succeeded",
             route: "plan",
             costUsd: tracker.totals().spikeTotalUsd,
+            ...(traceRunId ? { runId: traceRunId, paid: entitlement?.allowed ? entitlement.kind : undefined } : {}),
           }),
         );
         console.log(
@@ -531,6 +543,9 @@ export async function POST(req: Request): Promise<Response> {
                 : { event: "sightwork_pack_release_failed", reason: r.reason, runId: packRunId },
             ),
           );
+          if (!r.ok) {
+            await notifyOperator({ event: "pack_credit_error", route: "plan", runId: packRunId, action: "release", reason: r.reason });
+          }
         }
         // A failed run still spent model calls: log the partial usage
         // so spike tracking has real data even when no plan comes back.
@@ -558,14 +573,28 @@ export async function POST(req: Request): Promise<Response> {
         // the client went away and no failed line is pushed — so it
         // logs no event.
         if (!isAbort(err)) {
+          const failedStep = err instanceof PlanStepError ? err.step : !wired ? "uploading" : "planning";
+          const failedCostUsd = tracker ? tracker.totals().spikeTotalUsd : 0;
           console.log(
             JSON.stringify({
               event: "sightwork_run_failed",
               route: "plan",
-              step: err instanceof PlanStepError ? err.step : !wired ? "uploading" : "planning",
-              costUsd: tracker ? tracker.totals().spikeTotalUsd : 0,
+              step: failedStep,
+              costUsd: failedCostUsd,
+              ...(traceRunId ? { runId: traceRunId, paid: entitlement?.allowed ? entitlement.kind : undefined } : {}),
             }),
           );
+          if (entitlement?.allowed) {
+            const capHit = err instanceof Error && /spike cap/i.test(err.message);
+            await notifyOperator({
+              event: capHit ? "spend_cap_hit" : "paid_run_failed",
+              route: "plan",
+              runId: traceRunId,
+              step: failedStep,
+              costUsd: failedCostUsd,
+              paid: entitlement.kind,
+            });
+          }
         }
         // A failed run may already have billed calls (e.g. a billed
         // transcribe before a failed reason step): carry that total on

@@ -8,6 +8,7 @@ import { loadTestCode, TEST_CODE_HEADER } from "./testCode";
 import { ACCESS_CODE_HEADER, loadAccessCode } from "./accessCode";
 import { loadRegion } from "./location";
 import { withRunRegion } from "./planText";
+import { RUN_ID_HEADER } from "@/lib/ops/runId";
 
 /**
  * Turns the picked video into the request body (frames + narration).
@@ -229,14 +230,15 @@ export function withFailureCost(s: Extract<PlanJobStatus, { state: "failed" }>, 
 
 type TranscribeTry = { ok: true; answer: TranscribeAnswer } | { ok: false; unauthorized: boolean; refused?: "inactive" | "used-up"; costUsd: number };
 
-/** Who is asking: a tester code alone (string), or the tester and/or paid access code headers. */
-export type TranscribeAuth = string | { testCode?: string | null; accessCode?: string | null };
+/** Who is asking: a tester code alone (string), or the tester/paid access headers plus the run id. */
+export type TranscribeAuth = string | { testCode?: string | null; accessCode?: string | null; runId?: string | null };
 
 function authHeaders(auth: TranscribeAuth): Record<string, string> {
   if (typeof auth === "string") return { [TEST_CODE_HEADER]: auth };
   return {
     ...(auth.testCode ? { [TEST_CODE_HEADER]: auth.testCode } : {}),
     ...(auth.accessCode ? { [ACCESS_CODE_HEADER]: auth.accessCode } : {}),
+    ...(auth.runId ? { [RUN_ID_HEADER]: auth.runId } : {}),
   };
 }
 
@@ -376,6 +378,9 @@ export function createApiPlanJob(
       fail(messageForStatus(401));
       return;
     }
+    // One random id follows this run's transcription and planning requests. It is not a visitor id
+    // and is never stored in the browser; server logs use it only to join the run's events.
+    const runId = crypto.randomUUID();
 
     // City and state are required for a real run (the cost step prices for them); checked before any work.
     const region = loadRegion();
@@ -400,7 +405,7 @@ export function createApiPlanJob(
     // The split transcribe request carries the same codes as the plan request (tester code, paid access code, or both).
     if (transcribeEndpoint) {
       // The processing screen moves to "Listening" while the narration is read, with "part 2 of 4" on long takes.
-      const split = await splitNarration(body, transcribeEndpoint, { testCode, accessCode }, signal, narrationChunkSec, (part) =>
+      const split = await splitNarration(body, transcribeEndpoint, { testCode, accessCode, runId }, signal, narrationChunkSec, (part) =>
         report(part ? { state: "running", step: "listening", part } : { state: "running", step: "listening" }),
       );
       if (signal.aborted) return;
@@ -435,6 +440,7 @@ export function createApiPlanJob(
           Accept: "application/x-ndjson",
           ...(testCode ? { [TEST_CODE_HEADER]: testCode } : {}),
           ...(accessCode ? { [ACCESS_CODE_HEADER]: accessCode } : {}),
+          [RUN_ID_HEADER]: runId,
         },
         body: JSON.stringify(body),
         signal,
