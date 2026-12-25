@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { PageHeading, PageMain, SiteHeader } from "@/components/SiteHeader";
 import { siteStatus, type StatusLevel } from "@/lib/status";
 
 export const dynamic = "force-dynamic";
@@ -18,18 +18,9 @@ export default function StatusPage() {
   const allOk = s.rows.every((r) => r.level === "ok");
   return (
     <>
-      <header className="border-b border-ink/10 pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex min-h-14 w-full max-w-3xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Link href="/" className="-mx-2 flex min-h-11 items-center rounded-lg px-2 text-xl font-extrabold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-            Sight<span className="text-accent">Work</span>
-          </Link>
-          <Link href="/start" className="btn-secondary text-sm">
-            Open the app
-          </Link>
-        </div>
-      </header>
-      <main id="main-content" tabIndex={-1} className="outline-none mx-auto w-full max-w-3xl px-4 pb-16 pt-10 sm:px-6">
-        <h1 className="text-3xl font-extrabold tracking-tight">Status</h1>
+      <SiteHeader action={{ href: "/start", label: "Open the app" }} width="reading" />
+      <PageMain width="reading">
+        <PageHeading title="Status" />
         <p className="mt-3 flex items-center gap-2 text-lg font-semibold" data-testid="status-summary">
           <span aria-hidden="true" className={`h-3 w-3 rounded-full ${allOk ? "bg-safe" : "bg-amber-500"}`} />
           {allOk ? "All systems ready" : "Up, with notes below"}
@@ -59,7 +50,7 @@ export default function StatusPage() {
             ))}
           </ul>
         </section>
-      </main>
+      </PageMain>
     </>
   );
 }

@@ -8,7 +8,6 @@ import { usageOn } from "@/lib/client/usage";
 import { USAGE_NOTE } from "@/lib/usage/events";
 
 const ring = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
-const primary = `inline-flex min-h-[44px] items-center justify-center rounded-xl bg-accent-dark px-6 py-3 text-base font-semibold text-white hover:bg-ink ${ring}`;
 const steps = [
   {
     title: "Film.",
@@ -73,8 +72,6 @@ const finePrint = [
   ...(usageOn() ? [USAGE_NOTE] : []),
 ];
 
-const secondary = `inline-flex min-h-[44px] items-center justify-center rounded-xl border border-ink/20 bg-white/60 px-6 py-3 text-base font-semibold text-ink hover:border-ink/40 ${ring}`;
-
 /**
  * Landing page at /. Static server component, no client JS.
  * Copy is word for word from the agreed Conclusion in the design doc: header, hero, how it works,
@@ -89,7 +86,7 @@ function HeroAccessLine() {
   const byok = byokEnabled();
   if (!paid && !byok) return null;
   return (
-    <p className="mt-5 max-w-2xl text-base text-ink/80" data-testid="hero-access">
+    <p className="mt-4 max-w-2xl text-sm leading-relaxed text-ink/70" data-testid="hero-access">
       {byok && (
         <>
           <Link href={SETTINGS_HREF} className={heroLink}>Bring your own Meta API key</Link>
@@ -115,7 +112,7 @@ export function Landing() {
           </a>
           <div className="flex items-center gap-1 sm:gap-2">
             <AccessNavLinks />
-            <Link href="/start" className={`min-h-11 rounded-full border border-ink/20 bg-white/60 px-4 py-2.5 text-sm font-semibold hover:border-ink/40 ${ring}`}>
+            <Link href="/start" className="btn-secondary px-4 py-2.5 text-sm">
               Try it
             </Link>
           </div>
@@ -134,8 +131,8 @@ export function Landing() {
             including the problems you didn&apos;t mention, and lays out the work in order, with proof from your own video.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link href="/start" className={primary}>Film a walkthrough</Link>
-            <Link href="/start?view=example&ex=sanctuary" className={secondary}>See a real run</Link>
+            <Link href="/start" className="btn-primary px-6 text-base">Film a walkthrough</Link>
+            <Link href="/start?view=example&ex=sanctuary" className="btn-secondary px-6 text-base">See a real run</Link>
           </div>
           <LastPlanLink />
           <HeroAccessLine />

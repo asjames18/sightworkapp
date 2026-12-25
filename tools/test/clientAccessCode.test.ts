@@ -7,6 +7,7 @@ import { saveLocation } from "@/lib/client/location";
 import { saveTestCode, TEST_CODE_HEADER } from "@/lib/client/testCode";
 import type { PlanJobStatus, PlanRequest } from "@/lib/types";
 import { fakeWindow, noWindow } from "./browser-stubs";
+import { RUN_ID_HEADER, validRunId } from "@/lib/ops/runId";
 
 afterEach(noWindow);
 
@@ -69,10 +70,12 @@ describe("server plan runs with an access code", () => {
     assert.equal(seen[0].url, "/api/transcribe");
     assert.equal(seen[0].headers[ACCESS_CODE_HEADER], CODE);
     assert.equal(seen[0].headers[TEST_CODE_HEADER], undefined);
+    assert.equal(validRunId(seen[0].headers[RUN_ID_HEADER]), true, "the transcribe call carries a random run id");
     const plan = seen.find((s) => s.url === "/api/plan");
     assert.ok(plan);
     assert.equal(plan.headers[ACCESS_CODE_HEADER], CODE);
     assert.equal(plan.headers[TEST_CODE_HEADER], undefined);
+    assert.equal(plan.headers[RUN_ID_HEADER], seen[0].headers[RUN_ID_HEADER], "the same run id follows transcription and planning");
   });
   test("with both codes, both headers go and the narration still splits", async () => {
     fakeWindow();

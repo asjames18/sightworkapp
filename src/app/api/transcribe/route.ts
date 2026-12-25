@@ -64,6 +64,9 @@ import {
   clientIp,
   createRateLimiter,
 } from "../../../lib/pipeline/rateLimit";
+import { checkPaidRateLimit } from "../../../lib/pipeline/sharedRateLimit";
+import { RUN_ID_HEADER, validRunId } from "../../../lib/ops/runId";
+import { notifyOperator } from "../../../lib/ops/alerts";
 
 export const runtime = "nodejs";
 
@@ -146,8 +149,12 @@ export async function POST(req: Request): Promise<Response> {
   // Note: the gate runs before the empty-audio return too, so a dead
   // code fails fast even on a no-narration request.
   const accessCode = req.headers.get("x-sightwork-access-code");
+  const headerRunId = req.headers.get(RUN_ID_HEADER);
+  const runId = validRunId(headerRunId) ? headerRunId : undefined;
+  let paidKind: "pack" | "sub" | undefined;
   if (accessCode) {
     const entitlement = await checkEntitlement(accessCode);
+    if (entitlement.allowed) paidKind = entitlement.kind;
     if (!entitlement.allowed && entitlement.reason !== "off") {
       // A denied code leaves a server-log trace (reason only, never the
       // code): a tampered code, an exhausted pack, or a Stripe outage
@@ -155,7 +162,7 @@ export async function POST(req: Request): Promise<Response> {
       // how often paid runs are refused. Same JSON-event shape as the
       // plan route's pack-use log.
       console.log(
-        JSON.stringify({ event: "sightwork_entitlement_denied", reason: entitlement.reason }),
+        JSON.stringify({ event: "sightwork_entitlement_denied", reason: entitlement.reason, ...(runId ? { runId } : {}) }),
       );
       return errorResponse(
         entitlement.reason === "unavailable"
@@ -249,7 +256,12 @@ export async function POST(req: Request): Promise<Response> {
   // route's failed-run line.
   // Rate limit after validation and after the free empty-audio return:
   // only a request that would spend money counts against the bucket.
-  const transcribeLimit = transcribeRateLimiter.check(clientIp(req));
+  const transcribeLimit = await checkPaidRateLimit(
+    transcribeRateLimiter,
+    `transcribe:${clientIp(req)}`,
+    RATE_LIMIT_REQUESTS,
+    RATE_LIMIT_WINDOW_MS,
+  );
   if (!transcribeLimit.allowed) {
     // Same server-log trace as the plan route's 429: a refused
     // request is otherwise invisible except in the client.
@@ -258,8 +270,20 @@ export async function POST(req: Request): Promise<Response> {
         event: "sightwork_rate_limited",
         route: "transcribe",
         retryAfterSec: transcribeLimit.retryAfterSec,
+        ...(runId ? { runId } : {}),
+        ...(transcribeLimit.unavailable ? { storeUnavailable: true } : {}),
       }),
     );
+    if (transcribeLimit.unavailable) {
+      await notifyOperator({ event: "rate_store_unavailable", route: "transcribe", runId, reason: "unavailable" });
+      return new Response(
+        JSON.stringify({ error: "We can't check requests right now. Try again shortly." }),
+        {
+          status: 503,
+          headers: { ...JSON_HEADERS, "Retry-After": String(transcribeLimit.retryAfterSec) },
+        },
+      );
+    }
     return new Response(
       JSON.stringify({ error: "Too many transcribe requests. Try again shortly." }),
       {
@@ -295,6 +319,7 @@ export async function POST(req: Request): Promise<Response> {
         event: "sightwork_run_succeeded",
         route: "transcribe",
         costUsd: tracker.totals().spikeTotalUsd,
+        ...(runId ? { runId, paid: paidKind } : {}),
       }),
     );
     console.log(
@@ -341,13 +366,25 @@ export async function POST(req: Request): Promise<Response> {
     // failed run in the log counter. The plain-text lines above stay
     // for diagnosis, and the 500 below is unchanged.
     if (!isAbort(err)) {
+      const failedCostUsd = tracker.totals().spikeTotalUsd;
       console.log(
         JSON.stringify({
           event: "sightwork_run_failed",
           route: "transcribe",
-          costUsd: tracker.totals().spikeTotalUsd,
+          costUsd: failedCostUsd,
+          ...(runId ? { runId, paid: paidKind } : {}),
         }),
       );
+      if (paidKind) {
+        const capHit = err instanceof Error && /spike cap/i.test(err.message);
+        await notifyOperator({
+          event: capHit ? "spend_cap_hit" : "paid_run_failed",
+          route: "transcribe",
+          runId,
+          costUsd: failedCostUsd,
+          paid: paidKind,
+        });
+      }
     }
     // Parity with the success path (and the 7:45 AM costUsd change):
     // a billed ASR failure is already recorded on the tracker by the

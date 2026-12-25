@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ByokKeyForm } from "@/components/ByokKeyForm";
+import { PageHeading, PageMain, SiteHeader } from "@/components/SiteHeader";
 import { byokEnabled } from "@/lib/client/byokKey";
 
 export const metadata: Metadata = {
@@ -17,21 +18,9 @@ export default function Settings() {
   if (!byokEnabled()) notFound();
   return (
     <>
-      <header className="border-b border-ink/10 pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex min-h-14 w-full max-w-3xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Link
-            href="/"
-            className="-mx-2 flex min-h-11 items-center rounded-lg px-2 text-xl font-extrabold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            Sight<span className="text-accent">Work</span>
-          </Link>
-          <Link href="/start" className="btn-secondary text-sm">
-            Back to the app
-          </Link>
-        </div>
-      </header>
-      <main id="main-content" tabIndex={-1} className="outline-none mx-auto w-full max-w-3xl px-4 pb-16 pt-10 sm:px-6">
-        <h1 className="text-3xl font-extrabold tracking-tight">Settings</h1>
+      <SiteHeader action={{ href: "/start", label: "Back to the app" }} width="reading" />
+      <PageMain width="reading">
+        <PageHeading title="Settings" />
 
         <section aria-labelledby="byok-heading" className="mt-8">
           <h2 id="byok-heading" className="text-xl font-extrabold">
@@ -55,7 +44,7 @@ export default function Settings() {
             <ByokKeyForm />
           </div>
         </section>
-      </main>
+      </PageMain>
     </>
   );
 }
